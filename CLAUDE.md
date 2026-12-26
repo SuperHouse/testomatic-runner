@@ -63,7 +63,7 @@ when working on anything that crosses a boundary — don't rely on summaries her
   `ManualCheck` models, staff-edited per PCB `Design`, and currently serves a Test Suite Package
   (a ZIP containing `test-suite-definition.json`) for download, in the format documented in
   `test-suite-package.md` (that file, and the sample fixture `aqs-hw41-test-suite-v1.zip`, both
-  originate from Register's `docs/api/test-suite-export.md` and
+  originate from Register's `docs/api/test-suite-package.md` and
   `testing.views.test_suite_download`/`_serialize_test_suite` — keep this repo's copy in sync if
   that format changes on the Register side). Register's `testing.TestStep.STEP_TYPE_CHOICES` is
   the authoritative list of step types; it currently has placeholder choice sets
@@ -198,7 +198,8 @@ the key is absent), and — like `include_on_docket` — this is purely additive
 Raspberry Pi GPIO assignments on the Testomatic main board are documented in the `Testomatic`
 repo's `PinAllocation.md` — relevant when writing control code here:
 
-- I2C bus 0 (IO0/IO1): HAT EEPROM, on the Testomatic main board
+- I2C bus 0 (IO0/IO1, header pins 27/28): HAT EEPROM (0x50) on the Testomatic main board, and
+  Test Module EEPROM (0x51)
 - I2C bus 1 (IO2/IO3): general-purpose, for Test Module peripherals
 - SPI: CE0/CE1 = IO8/IO7, MISO/MOSI/SCK = IO9/IO10/IO11
 - IO18: tester reset (active low)
