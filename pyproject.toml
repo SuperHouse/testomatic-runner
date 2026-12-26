@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "testomatic-runner"
-version = "0.3.0"
+version = "0.4.0"
 description = "Test runner that executes a Testomatic Test Suite Package against real hardware via testomatic-io."
 readme = "README.md"
 authors = [
@@ -31,7 +31,7 @@ dev = ["pytest"]
 # testomatic-io pulls in gpiod (libgpiod's Python bindings), which has a native extension that
 # only builds on Linux (needs linux/const.h) -- kept out of core dependencies so `pip install
 # -e ".[dev]"` keeps working on a Mac dev machine. Install this extra on the Raspberry Pi itself.
-pi = ["testomatic-io>=0.2.0", "esptool"]
+pi = ["testomatic-io>=0.3.0", "esptool"]
 
 [project.urls]
 Homepage = "https://github.com/SuperHouse/testomatic-runner"
