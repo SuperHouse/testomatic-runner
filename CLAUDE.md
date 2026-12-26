@@ -135,12 +135,23 @@ plan, including what's done vs. still pending real-hardware verification, lives 
   fields itself beyond parsing them (see `suite.py` below); testomatic-ui's `test_suite_run`
   reads them straight off `RunReport.outcomes` to show an operator what to check when a step
   fails.
+  **IOMOD VDD (testomatic-runner#5):** `TestRunner(..., iomod_vdd={"B": 5.0})` calls
+  `chassis.iomod.set_vdd()` for each position at the start of every `run()`, before the first
+  step. The Test Pin Carrier Board wiring sets each IOMOD's VDD, testomatic-io cannot read it, and
+  at the 2x ADC range it limits what the module can measure (testomatic-io#9). `RunReport.iomod_vdd`
+  records what was set; `RunReport.warnings` records a position with no module or with a chip that
+  has no VDD setting (both `RuntimeError` in testomatic-io, `NotImplementedError` being a
+  subclass), and a testomatic-io too old to have `set_vdd()`. Those warn and the run continues,
+  because the driver's default (3.3V) is safe. A VDD the driver rejects (`ValueError`) is raised
+  before any step runs. testomatic-ui will give the values from the fitted Test Module
+  (testomatic-ui#22); until then only `cli.py`'s `--iomod-vdd` sets them.
 - `testomatic/cli.py` / `__main__.py` — `python -m testomatic run <suite.zip|suite.json>
   [--avrdude-path ...] [--esptool-path ...] [--openocd-path ...] [--stm32cubeprogrammer-path ...]
-  [--verbose]` entry point; accepts either a Test Suite Package ZIP or a bare Test Suite
-  Definition JSON file, since it just forwards its argument to `suite.load_suite()`, and
-  forwards the 4 optional `--*-path` overrides plus `--verbose` straight through to
-  `TestRunner(...)`. `--verbose` (issue #1) streams a firmware/Python step's output live as it
+  [--verbose] [--iomod-vdd POSITION=VDD ...]` entry point; accepts either a Test Suite Package
+  ZIP or a bare Test Suite Definition JSON file, since it just forwards its argument to
+  `suite.load_suite()`, and forwards the 4 optional `--*-path` overrides, `--verbose` and
+  `--iomod-vdd` (checked while parsing: positions A-H, VDD 3.3 or 5, no position twice) straight
+  through to `TestRunner(...)`. `--verbose` (issue #1) streams a firmware/Python step's output live as it
   runs and includes it in `format_report()`'s final text; without it, that output is still
   captured (see `steps/` above) but only shown if a caller reads `StepResult.measured` itself.
   Only importable/runnable on real Raspberry Pi hardware (imports `testomatic_io` at call time)

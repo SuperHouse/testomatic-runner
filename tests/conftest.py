@@ -56,6 +56,24 @@ class FakeIomod:
     def __init__(self):
         self.digital = {}
         self.analog = {}
+        # testomatic-runner#5: set_vdd() calls, and every call in order (so a test can check
+        # that VDD is set before the first step reads a pin).
+        self.vdd = {}
+        self.calls = []
+        # Positions that act like testomatic-io with no module fitted (RuntimeError) or with a
+        # chip that has no VDD setting, e.g. the MCP23008 (NotImplementedError).
+        self.missing_positions = set()
+        self.no_vdd_positions = set()
+
+    def set_vdd(self, module_id, vdd):
+        self.calls.append(("set_vdd", module_id, vdd))
+        if module_id in self.missing_positions:
+            raise RuntimeError(f"No supported I/O expander found on module {module_id}")
+        if module_id in self.no_vdd_positions:
+            raise NotImplementedError("MCP23008 does not support a VDD setting")
+        if vdd not in (3.3, 5.0):
+            raise ValueError(f"Invalid VDD {vdd}. Use one of (3.3, 5.0).")
+        self.vdd[module_id] = vdd
 
     def digital_read(self, module_id, pin):
         return self.digital.get((module_id, pin), False)
@@ -64,6 +82,7 @@ class FakeIomod:
         self.digital[(module_id, pin)] = value
 
     def analog_read(self, module_id, pin, average=1):
+        self.calls.append(("analog_read", module_id, pin))
         return self.analog.get((module_id, pin), 0)
 
     def analog_write(self, module_id, pin, value):

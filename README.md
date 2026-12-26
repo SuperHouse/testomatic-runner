@@ -55,6 +55,7 @@ testomatic run <suite.zip|suite.json>
     [--openocd-path PATH]
     [--stm32cubeprogrammer-path PATH]
     [--verbose]
+    [--iomod-vdd POSITION=VDD ...]
 ```
 
 - `suite_path` — a downloaded Test Suite Package `.zip`, or a bare `test-suite-definition.json`
@@ -62,8 +63,16 @@ testomatic run <suite.zip|suite.json>
 - The four `--*-path` options override the executable an `UPLOAD_FIRMWARE_*` step shells out to.
   Each defaults to the bare tool name on `$PATH` (`avrdude`, `esptool.py`, `openocd`,
   `STM32_Programmer_CLI`) when omitted — pass a path only if that tool isn't on `$PATH` or you
-  need a specific one. These are the only device-specific settings the runner takes; everything
-  else (serial port, adapter serial, rail assignments, etc.) comes from the suite itself.
+  need a specific one. Together with `--iomod-vdd`, these are the only device-specific settings
+  the runner takes; everything else (serial port, adapter serial, rail assignments, etc.) comes
+  from the suite itself.
+- `--iomod-vdd POSITION=VDD` gives the VDD (3.3 or 5) of one IOMOD position, for example
+  `--iomod-vdd B=5`. Give it once for each position. The Test Pin Carrier Board wiring sets VDD,
+  and testomatic-io cannot read it. At the 2x ADC range, VDD limits the voltage that the module
+  can measure. The runner sets each value before the first step. A position without a value uses
+  the driver's safe default (3.3V). Positions A-H are accepted, which is every multiplexer
+  channel, although the current chassis has A-G only. A position with no module, or with a chip
+  that has no VDD setting, gives a warning in the report, and the run continues.
 - `--verbose` streams an `UPLOAD_FIRMWARE_*`/`PYTHON` step's tool/console output live as it runs
   (rather than only after the step finishes), and includes that output in the final report for
   debugging a firmware upload that's failing or hanging. It's always captured into the step's

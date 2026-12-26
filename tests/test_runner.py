@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from testomatic.runner import TestRunner, format_report
 from testomatic.suite import Design, TestStep, TestSuiteFile, TestSuiteMeta
 
@@ -129,3 +131,117 @@ def test_format_report_includes_output_only_when_verbose(chassis, test_module):
 
     assert "probing sensor" not in format_report(report, [])
     assert "probing sensor" in format_report(report, [], verbose=True)
+
+
+# ---- IOMOD VDD (testomatic-runner#5) ----
+
+
+def test_iomod_vdd_is_set_before_the_first_step(chassis, test_module):
+    runner = TestRunner(chassis, test_module, iomod_vdd={"B": 5.0, "F": 3.3})
+    suite = make_suite([make_step(1, "IOMOD_ANALOG_READ", {"iomod": "B", "pin": "3"})])
+
+    report = runner.run(suite)
+
+    assert chassis.iomod.calls == [
+        ("set_vdd", "B", 5.0),
+        ("set_vdd", "F", 3.3),
+        ("analog_read", "B", 3),
+    ]
+    assert report.iomod_vdd == {"B": 5.0, "F": 3.3}
+    assert report.warnings == []
+
+
+def test_no_iomod_vdd_means_no_set_vdd_calls(chassis, test_module):
+    runner = TestRunner(chassis, test_module)
+
+    report = runner.run(make_suite([make_step(1, "DELAY", {"delay_ms": 0})]))
+
+    assert chassis.iomod.calls == []
+    assert report.iomod_vdd == {}
+
+
+def test_iomod_vdd_positions_are_upper_case(chassis, test_module):
+    runner = TestRunner(chassis, test_module, iomod_vdd={"b": 5.0})
+
+    runner.run(make_suite([]))
+
+    assert chassis.iomod.vdd == {"B": 5.0}
+
+
+def test_iomod_vdd_is_set_again_on_every_run(chassis, test_module):
+    runner = TestRunner(chassis, test_module, iomod_vdd={"B": 5.0})
+
+    runner.run(make_suite([]))
+    runner.run(make_suite([]))
+
+    assert chassis.iomod.calls == [("set_vdd", "B", 5.0), ("set_vdd", "B", 5.0)]
+
+
+def test_iomod_vdd_for_a_missing_module_warns_and_the_run_continues(chassis, test_module):
+    chassis.iomod.missing_positions = {"C"}
+    runner = TestRunner(chassis, test_module, iomod_vdd={"B": 5.0, "C": 5.0})
+
+    report = runner.run(make_suite([make_step(1, "DELAY", {"delay_ms": 0})]))
+
+    assert report.passed
+    assert len(report.outcomes) == 1
+    assert report.iomod_vdd == {"B": 5.0}
+    assert len(report.warnings) == 1
+    assert report.warnings[0].startswith("IOMOD C: VDD 5.0V not set")
+
+
+def test_iomod_vdd_for_a_chip_without_vdd_warns_and_the_run_continues(chassis, test_module):
+    chassis.iomod.no_vdd_positions = {"D"}
+    runner = TestRunner(chassis, test_module, iomod_vdd={"D": 3.3})
+
+    report = runner.run(make_suite([make_step(1, "DELAY", {"delay_ms": 0})]))
+
+    assert report.passed
+    assert report.iomod_vdd == {}
+    assert "MCP23008" in report.warnings[0]
+
+
+def test_iomod_vdd_that_the_driver_rejects_stops_before_any_step(chassis, test_module):
+    runner = TestRunner(chassis, test_module, iomod_vdd={"B": 12.0})
+    suite = make_suite([make_step(1, "IOMOD_ANALOG_READ", {"iomod": "B", "pin": "3"})])
+
+    with pytest.raises(ValueError):
+        runner.run(suite)
+
+    assert ("analog_read", "B", 3) not in chassis.iomod.calls
+
+
+def test_format_report_shows_iomod_vdd_and_warnings(chassis, test_module):
+    chassis.iomod.missing_positions = {"C"}
+    runner = TestRunner(chassis, test_module, iomod_vdd={"B": 5.0, "C": 3.3})
+    suite = make_suite([make_step(1, "DELAY", {"delay_ms": 0})])
+
+    text = format_report(runner.run(suite), [])
+
+    assert "IOMOD VDD: B=5.0V (other positions: driver default)" in text
+    assert "WARNING: IOMOD C: VDD 3.3V not set" in text
+
+
+def test_format_report_has_no_iomod_lines_without_iomod_vdd(chassis, test_module):
+    runner = TestRunner(chassis, test_module)
+
+    text = format_report(runner.run(make_suite([make_step(1, "DELAY", {"delay_ms": 0})])), [])
+
+    assert "IOMOD" not in text
+    assert "WARNING" not in text
+
+
+def test_iomod_vdd_with_an_old_testomatic_io_warns_and_the_run_continues(chassis, test_module):
+    """testomatic-io 0.2.0 has no set_vdd(). The run must not crash on it."""
+
+    class OldIomod:
+        pass
+
+    chassis.iomod = OldIomod()
+    runner = TestRunner(chassis, test_module, iomod_vdd={"B": 5.0})
+
+    report = runner.run(make_suite([make_step(1, "DELAY", {"delay_ms": 0})]))
+
+    assert report.passed
+    assert report.iomod_vdd == {}
+    assert "has no set_vdd()" in report.warnings[0]
