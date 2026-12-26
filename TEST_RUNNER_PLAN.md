@@ -80,6 +80,7 @@ module.
 | `READ_RAIL_CURRENT` | `chassis.power.read_<rail>().current`, check `min_ma`/`max_ma` |
 | `IOMOD_DIGITAL_READ` / `_WRITE` | `chassis.iomod.digital_read/write(iomod, pin, ...)` |
 | `IOMOD_ANALOG_READ` / `_WRITE` | `chassis.iomod.analog_read/write(iomod, pin, ...)` |
+| `READ_SENSED_VOLTAGE` | check `max_v` through the divider against `chassis.iomod.get_adc_full_scale(iomod)`, then `analog_read(iomod, pin, average=8)`, `is_over_range()`, `adc_code_to_voltage()`, divide by the ratio, check `min_v`/`max_v` (register#173) |
 | `OPERATOR_INTERVENTION` | print `message`, block on operator confirmation (CLI `input()` for v1) |
 | `PYTHON` | `exec()` the code string with `chassis`/`test_module` bound in its namespace |
 | `UPLOAD_FIRMWARE_AVRDUDE` | `subprocess.Popen(["avrdude", "-c", programmer_type, "-p", mcu, "-P", port, ..., "-U", f"flash:w:{firmware_file}:i"])` |
@@ -217,8 +218,8 @@ extracted `aqs-hw41-test-suite-v1/test-suite-definition.json` and the packaged
 - [ ] **Phase 3** — `power.py` and `iomod.py` are written and unit-tested against fake hardware
       (see Testing above), plus the `firmware.py`/`led_spectral.py` stubs (print-and-pass) so full
       suites containing those step types can run end-to-end. `READ_RAIL_VOLTAGE` (`power.py`) is
-      confirmed working on the real chassis; `CONTROL_POWER_RAIL`/`READ_RAIL_CURRENT` and both
-      `IOMOD_*` step types (`iomod.py`) are **still unverified** against real hardware.
+      confirmed working on the real chassis; `CONTROL_POWER_RAIL`/`READ_RAIL_CURRENT`, both
+      `IOMOD_*` step types and `READ_SENSED_VOLTAGE` (`iomod.py`) are **still unverified** against real hardware.
 - [x] **Phase 4** — `runner.py` orchestration + abort-on-fail/report logic, including the all-rails-off
       safety behaviour on abort-on-fail — implemented and unit-tested, and `BEEP`/`READ_RAIL_VOLTAGE`
       have now run successfully end-to-end via `cli.py` on a real chassis.

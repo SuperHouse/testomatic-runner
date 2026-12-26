@@ -83,7 +83,22 @@ class FakeIomod:
 
     def analog_read(self, module_id, pin, average=1):
         self.calls.append(("analog_read", module_id, pin))
+        self.last_average = average
         return self.analog.get((module_id, pin), 0)
+
+    # Like testomatic-io's AD5593R driver at its default 2x ADC range (testomatic-io#9): a 0-5V
+    # span, a full scale capped at VDD less 5%, and the top code always over range.
+    ADC_SPAN = 5.0
+    VDD_TOLERANCE = 0.05
+
+    def get_adc_full_scale(self, module_id):
+        return min(self.ADC_SPAN, self.vdd.get(module_id, 3.3) * (1 - self.VDD_TOLERANCE))
+
+    def adc_code_to_voltage(self, module_id, value):
+        return value * self.ADC_SPAN / 4095
+
+    def is_over_range(self, module_id, value):
+        return value >= 4095 or self.adc_code_to_voltage(module_id, value) >= self.get_adc_full_scale(module_id)
 
     def analog_write(self, module_id, pin, value):
         self.analog[(module_id, pin)] = value

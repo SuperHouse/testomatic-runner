@@ -265,6 +265,28 @@ Reads a power rail's current draw. Checks that the reading falls within the give
 | `min_ma` | number | Yes | Minimum acceptable current, in mA |
 | `max_ma` | number | Yes | Maximum acceptable current, in mA |
 
+### `READ_SENSED_VOLTAGE`
+
+Reads a signal through a voltage divider on an IOMOD analog input (register#173). Checks that the
+signal voltage falls within the given range. The divider is on the Test Pin Carrier Board: the
+upper resistor is between the signal and the IOMOD pin, and the lower resistor is between the pin
+and ground.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `iomod` | string | Yes | IOMOD identifier, `A`–`G` |
+| `pin` | string | Yes | Pin number, `0`–`7` |
+| `r_upper_ohms` | integer | Yes | Upper resistor, in ohms. More than 0 |
+| `r_lower_ohms` | integer | Yes | Lower resistor, in ohms. More than 0 |
+| `min_v` | number | Yes | Minimum acceptable signal voltage, before the divider |
+| `max_v` | number | Yes | Maximum acceptable signal voltage, before the divider. More than `min_v` |
+
+A consumer converts the pin voltage to the signal voltage with
+`pin voltage × (r_upper_ohms + r_lower_ohms) / r_lower_ohms`. Before it reads, a consumer must
+check that the IOMOD can measure `max_v` through the divider, because a reading capped at the top
+of the ADC range can look like a valid voltage. Register cannot do this check, because it does not
+know the chip or the VDD of the IOMOD.
+
 ### `CONTROL_POWER_RAIL`
 
 Turns a power rail on or off.

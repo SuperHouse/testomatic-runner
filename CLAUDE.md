@@ -120,6 +120,17 @@ plan, including what's done vs. still pending real-hardware verification, lives 
   `testomatic.steps`) specifically so a caller building a report/docket can pick those steps out
   of a `RunReport` as a special case — see testomatic-ui's `docket.py` (register#124), which
   imports it directly rather than re-duplicating the 4 strings.
+- `testomatic/steps/iomod.py` also holds `READ_SENSED_VOLTAGE` (register#173): a signal read
+  through a voltage divider (`r_upper_ohms` signal-to-pin, `r_lower_ohms` pin-to-ground) on an IOMOD
+  analog input. It first checks `max_v × r_lower / (r_upper + r_lower)` against
+  `chassis.iomod.get_adc_full_scale()` and fails with "Cannot measure up to …" without reading if
+  the module cannot measure it. Register cannot check this, because it does not know the chip or
+  the VDD. Then it reads with `analog_read(..., average=SENSED_VOLTAGE_SAMPLES)` (8, fixed, no config
+  field), fails on `is_over_range()`, converts with `adc_code_to_voltage()`, and divides by the
+  ratio. `measured` has `voltage` (the signal), `pin_voltage`, `adc_raw` and `display`. A
+  testomatic-io without `get_adc_full_scale()` (before testomatic-io#9) gives a plain fail that
+  names testomatic-io#9. Jon decided (2026-12-26): an unmeasurable range is a fail, not a new
+  Error result, and the sample count is fixed. Not yet run on hardware.
 - `testomatic/steps/base.py` — `ExecutionContext` (hardware handles, `package_dir`, the 4
   tool-path overrides above, and `verbose` — issue #1, asks `firmware.py`/`python_step.py` to
   stream their captured output live to the console as well as into `StepResult.measured`) and
@@ -189,7 +200,7 @@ and `manual_checks` (array). Each `test_steps` entry has a fixed outer shape
 optional `include_on_docket` and `diagnostic` — see below) with a `step_type`-specific `config`
 payload. Known step types: `DELAY`, `UPLOAD_FIRMWARE_AVRDUDE`,
 `UPLOAD_FIRMWARE_ESPTOOL`, `UPLOAD_FIRMWARE_OPENOCD`, `UPLOAD_FIRMWARE_STM32CUBEPROGRAMMER`,
-`BEEP`, `READ_RAIL_VOLTAGE`, `READ_RAIL_CURRENT`, `CONTROL_POWER_RAIL`, `PYTHON`,
+`BEEP`, `READ_RAIL_VOLTAGE`, `READ_RAIL_CURRENT`, `READ_SENSED_VOLTAGE`, `CONTROL_POWER_RAIL`, `PYTHON`,
 `IOMOD_ANALOG_READ`, `IOMOD_DIGITAL_READ`, `IOMOD_DIGITAL_WRITE`, `IOMOD_ANALOG_WRITE`,
 `LED_SPECTRAL_READING`, `OPERATOR_INTERVENTION`. Optional `config` fields are omitted rather than
 null when unset — a consumer must apply its own default, not expect `null`/empty.
