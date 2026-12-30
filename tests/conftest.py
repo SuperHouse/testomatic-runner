@@ -64,6 +64,15 @@ class FakeIomod:
         # chip that has no VDD setting, e.g. the MCP23008 (NotImplementedError).
         self.missing_positions = set()
         self.no_vdd_positions = set()
+        # What detect_type() finds: a chip name, or an exception to raise. Not here: None.
+        self.fitted = {}
+
+    def detect_type(self, module_id):
+        self.calls.append(("detect_type", module_id))
+        found = self.fitted.get(module_id)
+        if isinstance(found, Exception):
+            raise found
+        return found
 
     def set_vdd(self, module_id, vdd):
         self.calls.append(("set_vdd", module_id, vdd))

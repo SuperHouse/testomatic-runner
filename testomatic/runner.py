@@ -22,6 +22,9 @@ class RunReport:
     # A position that is not here was not set, so its driver used its own safe default (3.3V
     # for the AD5593R).
     iomod_vdd: dict[str, float] = field(default_factory=dict)
+    # The chip found at each position that has an expected IOMOD type, e.g. {"B": "AD5593R"}. None
+    # when no supported chip answered. A position that could not be checked is not here.
+    iomod_types: dict[str, str | None] = field(default_factory=dict)
     # Problems that did not stop the run, e.g. a VDD configured for a position with no module.
     warnings: list[str] = field(default_factory=list)
 
@@ -42,12 +45,16 @@ class TestRunner:
         stm32cubeprogrammer_path: str | None = None,
         verbose: bool = False,
         iomod_vdd: dict[str, float] | None = None,
+        iomod_types: dict[str, str] | None = None,
     ):
         # testomatic-runner#5: the VDD of each IOMOD position, e.g. {"B": 5.0}. The Test Pin
         # Carrier Board wiring sets it and the driver cannot read it, so the caller gives it here
         # (testomatic-ui from the fitted Test Module's type in Register, or cli.py's
         # --iomod-vdd). Applied at the start of each run().
         self.iomod_vdd = {position.upper(): vdd for position, vdd in (iomod_vdd or {}).items()}
+        # The type of IOMOD that the Test Module needs at each position, e.g. {"B": "AD5593R"}, as
+        # Register's Test Module Type gives it. Compared with the fitted IOMODs at each run().
+        self.iomod_types = {position.upper(): name for position, name in (iomod_types or {}).items()}
         self.context = ExecutionContext(
             chassis=chassis,
             test_module=test_module,
@@ -62,6 +69,7 @@ class TestRunner:
         self.context.package_dir = suite.package_dir
         report = RunReport()
 
+        self._check_iomod_types(report)
         self._apply_iomod_vdd(report)
 
         for step in suite.test_steps:
@@ -74,6 +82,39 @@ class TestRunner:
                 break
 
         return report
+
+    def _check_iomod_types(self, report: RunReport) -> None:
+        """Compare the fitted IOMODs with the expected types before the first step.
+
+        A difference gives a warning and the run continues, the same as a VDD that cannot be set:
+        a step that needs the IOMOD fails with its own error. Positions with no expected type are
+        not checked.
+        """
+        if not self.iomod_types:
+            return
+
+        detect_type = getattr(self.context.chassis.iomod, "detect_type", None)
+        if detect_type is None:  # testomatic-io 0.3.0 and earlier
+            report.warnings.append(
+                "IOMOD types not checked: the installed testomatic-io has no detect_type()"
+            )
+            return
+
+        for position, expected in sorted(self.iomod_types.items()):
+            try:
+                found = detect_type(position)
+            except (RuntimeError, OSError) as exc:  # OSError: an I2C bus fault
+                report.warnings.append(f"IOMOD {position}: {expected} expected, not checked: {exc}")
+                continue
+            report.iomod_types[position] = found
+            if found is None:
+                # Also the result for a chip with no driver, or an SPI module (MCP23S08), so the
+                # text must not say that the position is empty.
+                report.warnings.append(
+                    f"IOMOD {position}: {expected} expected, but no supported IOMOD was found"
+                )
+            elif found != expected:
+                report.warnings.append(f"IOMOD {position}: {expected} expected, but {found} is fitted")
 
     def _apply_iomod_vdd(self, report: RunReport) -> None:
         """Set the VDD of each configured IOMOD position before the first step.
@@ -133,9 +174,12 @@ def format_report(report: RunReport, manual_checks: list[ManualCheck], verbose: 
     if report.iomod_vdd:
         settings = ", ".join(f"{position}={vdd}V" for position, vdd in report.iomod_vdd.items())
         lines.append(f"IOMOD VDD: {settings} (other positions: driver default)")
+    found = {position: name for position, name in report.iomod_types.items() if name}
+    if found:
+        lines.append("IOMOD types found: " + ", ".join(f"{p}={name}" for p, name in found.items()))
     for warning in report.warnings:
         lines.append(f"WARNING: {warning}")
-    if report.iomod_vdd or report.warnings:
+    if report.iomod_vdd or found or report.warnings:
         lines.append("")
 
     for outcome in report.outcomes:

@@ -245,3 +245,80 @@ def test_iomod_vdd_with_an_old_testomatic_io_warns_and_the_run_continues(chassis
     assert report.passed
     assert report.iomod_vdd == {}
     assert "has no set_vdd()" in report.warnings[0]
+
+
+# ---- IOMOD type check ----
+
+
+def _run_with_types(chassis, test_module, types, **kwargs):
+    runner = TestRunner(chassis, test_module, iomod_types=types, **kwargs)
+    return runner.run(make_suite([make_step(1, "DELAY", {"delay_ms": 0})]))
+
+
+def test_iomod_types_that_match_give_no_warning(chassis, test_module):
+    chassis.iomod.fitted = {"B": "AD5593R", "C": "MCP23008"}
+
+    report = _run_with_types(chassis, test_module, {"b": "AD5593R", "C": "MCP23008"})
+
+    assert report.passed
+    assert report.warnings == []
+    assert report.iomod_types == {"B": "AD5593R", "C": "MCP23008"}
+    assert "IOMOD types found: B=AD5593R, C=MCP23008" in format_report(report, [])
+
+
+def test_wrong_iomod_type_warns_and_the_run_continues(chassis, test_module):
+    chassis.iomod.fitted = {"B": "MCP23008"}
+
+    report = _run_with_types(chassis, test_module, {"B": "AD5593R"})
+
+    assert report.passed
+    assert len(report.outcomes) == 1
+    assert report.warnings == ["IOMOD B: AD5593R expected, but MCP23008 is fitted"]
+    assert report.iomod_types == {"B": "MCP23008"}
+    assert "WARNING: IOMOD B: AD5593R expected" in format_report(report, [])
+
+
+def test_iomod_that_is_not_found_warns(chassis, test_module):
+    report = _run_with_types(chassis, test_module, {"B": "AD5593R"})
+
+    assert report.passed
+    assert report.warnings == ["IOMOD B: AD5593R expected, but no supported IOMOD was found"]
+    assert report.iomod_types == {"B": None}
+
+
+def test_iomod_type_bus_fault_warns_and_other_positions_are_checked(chassis, test_module):
+    chassis.iomod.fitted = {"B": OSError("bus fault"), "C": "MCP23008"}
+
+    report = _run_with_types(chassis, test_module, {"B": "AD5593R", "C": "MCP23008"})
+
+    assert report.warnings == ["IOMOD B: AD5593R expected, not checked: bus fault"]
+    assert report.iomod_types == {"C": "MCP23008"}
+
+
+def test_iomod_types_are_checked_before_vdd_is_set(chassis, test_module):
+    chassis.iomod.fitted = {"B": "AD5593R"}
+
+    _run_with_types(chassis, test_module, {"B": "AD5593R"}, iomod_vdd={"B": 5.0})
+
+    assert chassis.iomod.calls == [("detect_type", "B"), ("set_vdd", "B", 5.0)]
+
+
+def test_no_expected_iomod_types_means_no_check(chassis, test_module):
+    report = _run_with_types(chassis, test_module, None)
+
+    assert chassis.iomod.calls == []
+    assert report.warnings == []
+
+
+def test_iomod_types_with_an_old_testomatic_io_warns(chassis, test_module):
+    """testomatic-io 0.3.0 has no detect_type(). The run must not crash on it."""
+
+    class OldIomod:
+        pass
+
+    chassis.iomod = OldIomod()
+
+    report = _run_with_types(chassis, test_module, {"B": "AD5593R"})
+
+    assert report.passed
+    assert "has no detect_type()" in report.warnings[0]

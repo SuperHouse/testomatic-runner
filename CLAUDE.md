@@ -154,8 +154,16 @@ plan, including what's done vs. still pending real-hardware verification, lives 
   has no VDD setting (both `RuntimeError` in testomatic-io, `NotImplementedError` being a
   subclass), and a testomatic-io too old to have `set_vdd()`. Those warn and the run continues,
   because the driver's default (3.3V) is safe. A VDD the driver rejects (`ValueError`) is raised
-  before any step runs. testomatic-ui will give the values from the fitted Test Module
-  (testomatic-ui#22); until then only `cli.py`'s `--iomod-vdd` sets them.
+  before any step runs. testomatic-ui gives the values from the fitted Test Module
+  (testomatic-ui#22), and `cli.py` has `--iomod-vdd`.
+  **IOMOD type check (2026-12-30):** `TestRunner(..., iomod_types={"B": "AD5593R"})` compares each
+  expected type (from Register's Test Module Type, through testomatic-ui) with
+  `chassis.iomod.detect_type()` at the start of every `run()`, before VDD is set.
+  `RunReport.iomod_types` records what was found (`None`: no supported chip answered). A
+  difference, a chip that is not found, an I2C fault and a testomatic-io with no `detect_type()`
+  (0.3.0 and earlier) each give a warning, and the run continues. A Serial Wombat 8B or an
+  MCP23S08 always gives "no supported IOMOD was found", because testomatic-io has no driver for
+  them. `cli.py` has no option for this.
 - `testomatic/cli.py` / `__main__.py` — `python -m testomatic run <suite.zip|suite.json>
   [--avrdude-path ...] [--esptool-path ...] [--openocd-path ...] [--stm32cubeprogrammer-path ...]
   [--verbose] [--iomod-vdd POSITION=VDD ...]` entry point; accepts either a Test Suite Package
